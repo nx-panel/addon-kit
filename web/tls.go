@@ -70,6 +70,12 @@ type TLS struct {
 	// changed address takes effect without a restart. HostOf reads it from
 	// an address.
 	Host func() string
+	// Hosts are further hosts the ACME modes get a certificate for besides
+	// Host's — an addon's domains of its own, such as a shop's storefronts
+	// — asked on every new certificate, so a domain added or removed takes
+	// effect without a restart. Nil is none. The other modes ignore it: a
+	// certificate from the panel or a self-signed one names Host alone.
+	Hosts func() []string
 	// Dir is the addon's data directory: ACME keeps its account and
 	// certificates in acme/, a self-signed certificate is kept in tls/.
 	Dir string
@@ -128,6 +134,13 @@ func (t *TLS) Config() (*tls.Config, error) {
 				// the port when it is not 80.
 				if h, _, err := net.SplitHostPort(host); err == nil {
 					host = h
+				}
+				if t.Hosts != nil {
+					for _, h := range t.Hosts() {
+						if h != "" && net.ParseIP(h) == nil && strings.EqualFold(host, strings.TrimSuffix(h, ".")) {
+							return nil
+						}
+					}
 				}
 				want := t.Host()
 				if want == "" || net.ParseIP(want) != nil {

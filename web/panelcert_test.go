@@ -120,6 +120,29 @@ func TestTheHTTP01CheckMayNameAPort(t *testing.T) {
 	}
 }
 
+// TestACMESignsTheFurtherHostsAndNothingElse: Hosts adds an addon's own
+// domains to the public address's, read on every check; an IP or an empty
+// entry never is one.
+func TestACMESignsTheFurtherHostsAndNothingElse(t *testing.T) {
+	more := []string{"brand.example.net", "", "203.0.113.7"}
+	tl := &TLS{Mode: HTTPSACME, Host: func() string { return "shop.example.com" }, Hosts: func() []string { return more }, Dir: t.TempDir()}
+	if _, err := tl.Config(); err != nil {
+		t.Fatal(err)
+	}
+	for host, ok := range map[string]bool{
+		"shop.example.com": true, "brand.example.net": true, "BRAND.example.net": true,
+		"other.example.net": false, "203.0.113.7": false, "": false,
+	} {
+		if err := tl.manager.HostPolicy(context.Background(), host); (err == nil) != ok {
+			t.Errorf("%q: %v", host, err)
+		}
+	}
+	more = nil
+	if err := tl.manager.HostPolicy(context.Background(), "brand.example.net"); err == nil {
+		t.Error("a domain taken off the list is still signed")
+	}
+}
+
 // TestACertificateACASignsThroughAnIntermediateIsNotSelfSigned: a public CA
 // signs through an intermediate the panel hands out with the leaf; the
 // check uses it, so such a certificate is not taken for a self-signed one.
